@@ -5,47 +5,85 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pickers Outsourcing</title>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+
   <script>
-    function handleCredentialResponse(response) {
+    // Envía el id_token al Web App para registrar el acceso
+    function logAccess(idToken) {
+      const url = 'https://script.google.com/macros/s/AKfycby8MaGkZsjBVPstcIfi6FHFBiL1swC0BHHQClXrM1emaNZEyZv6kKFI9BMKDht_o239fg/exec';
+      const payload = JSON.stringify({ id_token: idToken });
+
+      // 1) Intenta con sendBeacon (robusto y no bloqueante)
       try {
-        const token = response.credential;
-        // Decodificación segura de caracteres especiales (tildes, ñ)
-        const base64Url = token.split('.')[1];
-        const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-        const jsonPayload = decodeURIComponent(window.atob(base64).split('').map(function(c) {
-            return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-        }).join(''));
+        const ok = navigator.sendBeacon(
+          url,
+          new Blob([payload], { type: 'text/plain' })
+        );
+        if (ok) return;
+      } catch (_) {}
 
-        const payload = JSON.parse(jsonPayload);
-        const email = payload.email;
-        const errorMsg = document.getElementById("error-msg");
+      // 2) Fallback con fetch (no-cors)
+      fetch(url, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload
+      }).catch(e => console.warn('No se pudo registrar el acceso:', e));
+    }
 
-        if (email.endsWith('@valdishopper.com')) {
-          document.getElementById("login").style.display = "none";
-          document.getElementById("contenido").style.display = "block";
-        } else {
-          // Mostrar error sin borrar el botón de login
-          errorMsg.style.display = "block";
-          errorMsg.innerText = "Acceso denegado: " + email + " no tiene permisos.";
-        }
-      } catch (e) {
-        console.error("Error al procesar el token", e);
+    // Callback de Google Sign-In
+    function handleCredentialResponse(response) {
+      const token = response.credential;
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      const email = payload.email;
+      const hd    = payload.hd; // dominio (hosted domain)
+
+      if (email && email.endsWith('@valdishopper.com') && hd === 'valdishopper.com') {
+        document.getElementById("login").style.display = "none";
+        document.getElementById("contenido").style.display = "block";
+
+        // Registrar acceso
+        logAccess(token);
+      } else {
+        document.getElementById("login").innerHTML = `
+          <h2>Acceso denegado</h2>
+          <p>Solo usuarios con cuenta @valdishopper.com pueden acceder a este informe.</p>
+        `;
       }
     }
   </script>
+
   <style>
-    html, body { margin: 0; padding: 0; height: 100vh; font-family: Arial, sans-serif; background-color: #f4f4f4; }
-    #login { height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-    #contenido { display: none; width: 100%; height: 100vh; }
-    iframe { width: 100%; height: 100%; border: none; }
-    .error { color: red; margin-top: 15px; display: none; font-weight: bold;}
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100vh;
+      font-family: Arial, sans-serif;
+      background-color: #f4f4f4;
+    }
+    #login {
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 12px;
+    }
+    #contenido {
+      display: none;
+      width: 100%;
+      height: 100vh;
+    }
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
   </style>
 </head>
 <body>
   <div id="login">
-    <h2>Pickers Outsourcing</h2>
-    <p>Inicia sesión con tu correo corporativo</p>
-    
+    <h2>Inicia sesión con tu correo Valdishopper</h2>
     <div id="g_id_onload"
       data-client_id="604540812527-sntcf71p4is92msulnhdd24qm6a0itog.apps.googleusercontent.com"
       data-callback="handleCredentialResponse"
@@ -59,8 +97,6 @@
       data-shape="rectangular"
       data-logo_alignment="left">
     </div>
-
-    <div id="error-msg" class="error"></div>
   </div>
 
   <div id="contenido">
