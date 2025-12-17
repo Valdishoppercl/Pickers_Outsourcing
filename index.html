@@ -10,23 +10,28 @@
     // Envía el id_token al Web App para registrar el acceso
     function logAccess(idToken) {
       const url = 'https://script.google.com/macros/s/AKfycby8MaGkZsjBVPstcIfi6FHFBiL1swC0BHHQClXrM1emaNZEyZv6kKFI9BMKDht_o239fg/exec';
+      
+      // CAMBIO IMPORTANTE: Enviamos como string, pero "disfrazado" para evitar bloqueos
       const payload = JSON.stringify({ id_token: idToken });
 
-      // 1) Intenta con sendBeacon (robusto y no bloqueante)
+      // 1) Opción SendBeacon (ideal para cuando se cierra la página)
+      // Usamos Blob con type text/plain para evitar preflight complex
+      const blob = new Blob([payload], { type: 'text/plain' });
+      
       try {
-        const ok = navigator.sendBeacon(
-          url,
-          new Blob([payload], { type: 'text/plain' })
-        );
-        if (ok) return;
-      } catch (_) {}
+        const ok = navigator.sendBeacon(url, blob);
+        if (ok) return; 
+      } catch (e) { console.log("Beacon falló, intentando fetch"); }
 
-      // 2) Fallback con fetch (no-cors)
+      // 2) Fallback con fetch
+      // Usamos 'text/plain' en el header. GAS lo leerá igual en e.postData.contents
       fetch(url, {
         method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'application/json' },
+        mode: 'no-cors', // Importante para no recibir error en consola (aunque la respuesta sea opaca)
+        headers: { 'Content-Type': 'text/plain' }, 
         body: payload
+      }).then(() => {
+        console.log("Acceso registrado (enviado)");
       }).catch(e => console.warn('No se pudo registrar el acceso:', e));
     }
 
